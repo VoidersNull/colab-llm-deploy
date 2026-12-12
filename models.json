@@ -327,6 +327,38 @@
       "notes": "RaDaR (Rare Disease Navigator) 32B reasoning LLM for rare-disease diagnosis (sczzz/RaDaR-32B, Apache-2.0, DeepSeek-R1-Distill-Qwen-32B init, SFT+DPO; Nature Medicine Dec 2026). Official BF16 ~65.5GB does NOT fit T4. COMMUNITY static GGUF (mradermacher; no imatrix/i1 repo exists, checked 2026-12-10): Q3_K_S 14,392,329,344 B (13.40 GiB) verified against HF file list; Q2_K 12,313,097,344 B (11.47 GiB) is the fallback. Serve llama.cpp b12669 --jinja -ngl 99 -fa on -c 8192 + q8_0 KV cache (driver llama_args support added 2026-12-10). Prompt: user message only, NO system prompt; model-card top-10 diagnosis template; temp 0.6/top_p 0.95, generous max_tokens (reasoning trace counts). CAVEAT: Q3_K_S is far below the BF16 model evaluated in the trial - expect degraded diagnostic accuracy. GREEN on T4 2026-12-10 (kyu110110): VRAM 14,855/15,360 MiB steady (505 MiB headroom, single slot only - do not raise ctx/parallel), decode 5.77-5.91 tok/s, prefill ~160-176 tok/s; synthetic classic vignettes with model-card top-10 prompt: Wilson/Fabry/AIP all correct at rank 1, traces 3.5k-5.4k tok, 603-928 s/case, finish=stop; think trace inline in content, budget max_tokens >=6144. Tunnel trycloudflare 403 from agent VM egress, server verified VM-side, tunnel unverified from residential. Doc docs/radar-32b-deep-test.md. Deep battery #2 2026-12-10/11: VEXAS/anti-NMDA-R/POEMS/Chinese-ECD/paediatric-HLH all rank-1; common-disease negative controls calibrate (CAP top-10 all pneumonia, pneumococcal #1) BUT dominant failure mode is reasoning-loop truncation (3/11: IDA, Wilson temp-0, long/noisy history \u2014 correct dx trace-#1, no final list emitted; temp 0 worsens looping, do not use; max_tokens 6144 sometimes insufficient). Incomplete-data probe committed to NHL #1 with zero hedging (overconfidence). Concurrent request queues full duration (single slot). Battery #3 loop-truncation fixes 2026-12-11 (8 gens, n=1/cell, temp 0.6 variance large): anti-loop sampling (repeat_penalty 1.1/repeat_last_n 2048/dry_multiplier 0.8/dry_base 1.75/dry_allowed_length 2/dry_penalty_last_n 8192, params verified parsed by b12669) rescued IDA top-10 (4,610 tok, list rank-1, loop 8-gram x43->x3); top-5 alone also rescued IDA but 5,146 tok with feature-list tail; max_tokens 7600 emitted at 5,101 tok (under old cap - variance, not a fix). Combo top-5+anti-loop: Wilson/VEXAS/trimmed-Fabry all list rank-1. Long/noisy history NOT fixed by top-5/anti-loop/--reasoning-budget 1500 (no observable RB effect); trim prompt to <=~2k tok client-side. DRY side effects: occasional name/casing artifacts (uterleiomyomata, polychONDritis). Recommended: top-5 prompt, temp 0.6, anti-loop combo, max_tokens 6144, trimmed history.",
       "proven_t4": true,
       "proven_date": "2026-12-10"
+    },
+    "nanbeige43-3b-q8": {
+      "backend": "llamacpp",
+      "ctx": 32768,
+      "gguf_file": "Nanbeige4.3-3B-Q8_0.gguf",
+      "llama_args": [
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0"
+      ],
+      "min_vram_gb": 8,
+      "model_ref": "Nanbeige/Nanbeige4.3-3B-GGUF",
+      "notes": "Nanbeige4.3-3B looped-transformer agent model (3B non-embedding / 4.17B total, 22 layers looped x2, distilled from Nanbeige4.3-33B, Apache 2.0, 2026-12-08). OFFICIAL GGUF Q8_0 4.43GB. Serve: llama.cpp b12669 --jinja -ngl 99 -fa on -c 32768 + q8_0 KV cache (recipe llama_args, load-bearing: looped layers each keep their own KV, 176 KiB/token at f16 cache - do not raise ctx on T4 without q8_0 KV). GREEN on T4 2026-12-12: peak VRAM 7,053/15,360 MiB, decode 29.2 tok/s, prefill 829 tok/s @6.4k / 488 @18.9k, tools 5/6 (single/parallel-3/multi-turn/error-recovery/loop-termination pass; forced tool_choice IGNORED - told a cat joke, same failure as OCC-4B), reasoning 8/8 (bat-and-ball and 2^10+3^5 correct where OCC-4B failed), needle 2/2 @6,351/18,936 prompt tokens, Chinese 3/3, instruction 3/3 corrected, code 2/2 exec-verified, temp-0 consistent. CAVEATS: empty <think></think> prefix emitted in content when thinking is off (strip it before strict JSON parsing); thinking traces arrive inline in content, not reasoning_content; verbose (unsolicited explanations, factor tables); first request ~42s warmup (graph capture). Slower decode than OCC-4B (29.2 vs 39.7 tok/s) but stronger tools/reasoning. Doc docs/nanbeige43-3b-deep-test.md.",
+      "params_b": 4.17,
+      "proven_date": "2026-12-12",
+      "proven_t4": true,
+      "quant": "Q8_0",
+      "vram_gb": 7.1
+    },
+    "zaya15-8b-q4": {
+      "backend": "llamacpp",
+      "ctx": 16384,
+      "gguf_file": "Zyphra-ZAYA1.5-8B-Diffusion.Q4_K_M.gguf",
+      "min_vram_gb": 8,
+      "model_ref": "prithivMLmods/ZAYA1.5-8B-Diffusion-GGUF",
+      "notes": "Zyphra ZAYA1.5-8B-Diffusion (8.8B MoE / 1.3B active + 0.67B diffusion draft heads = 9.5B checkpoint, Apache 2.0, 2026-12-10). COMMUNITY GGUF Q4_K_M 5.61GB (prithivMLmods); stock llama.cpp b12669 loads the CCA architecture fine. Serve: --jinja -ngl 99 -fa on -c 16384. AUTOREGRESSIVE ONLY on T4: the self-speculative diffusion speedup needs Zyphra's vLLM images (Blackwell/H200) and is NOT available/tested here. GREEN on T4 2026-12-12 (deploy + quality/speed; tool parsing PARTIAL): peak VRAM 6,225/15,360 MiB, decode ~73 tok/s sustained (fastest in catalog at this size - 1.3B active), prefill 2,543 tok/s @10.6k, reasoning 7/8 (machines looped past 1536-token budget, empty content), needle PASS @10,652 tokens, Chinese 3/3, instruction 2/3 (system-over-user hierarchy failed), coding mini-proxy pass (algorithm correct, tuple-vs-list strict-test mismatch; debug fix exec-verified). WARNING - TOOL CALLS MOSTLY DO NOT PARSE: 1/4 parsed through llama.cpp's jinja tool parser. The model emits <zyphra_tool_call> variants that leak as raw text (parallel-3 intent/args correct but unparsed with corrupted closing tag; forced tool_choice called the wrong function; multi-turn loop turn 1 malformed, loop could not continue). Do NOT use this recipe for agent tool loops until the parser/template is fixed; it is a fast reasoning/coding chat model. First request ~98s warmup. Vendor SWE-bench Verified 61.1% unverified. Doc docs/zaya15-8b-diffusion-deep-test.md.",
+      "params_b": 9.5,
+      "proven_date": "2026-12-12",
+      "proven_t4": true,
+      "quant": "Q4_K_M",
+      "vram_gb": 6.3
     }
   },
   "training_probes_note": "Training-track probes (2026-11-24/25), NOT serving recipes: each model was probed for NF4 QLoRA training on a free Colab T4 (transformers, one real training step), not deployed via deploy_llm.py. None of these is marked proven_t4 for inference/serving. deploy.py reads only models['models']; this key is documentation for the arXiv digest training track. Default stays Qwen3.5-9B. Full evidence: docs/small-model-training-probes-2026-11-25.md.",
