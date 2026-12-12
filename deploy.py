@@ -151,7 +151,9 @@ def cmd_deploy(a):
     print(f"  tunnel: {url}")
 
     print("[6/6] Smoke test...")
-    tag = recipe["model_ref"]
+    # Driver may serve a renamed variant (Ollama <key>-ctx<N> Modelfile);
+    # status served_model is the real tag, model_ref is only the fallback.
+    tag = status.get("served_model") or recipe["model_ref"]
     # tunnel_discover appends /v1 (OpenAI-style); Ollama's /api/* endpoints
     # need the bare host. Normalize per backend.
     base = url[:-3] if url.endswith("/v1") else url
