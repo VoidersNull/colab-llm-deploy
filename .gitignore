@@ -21,3 +21,14 @@ deploy_config.json
 .DS_Store
 .idea/
 .vscode/
+
+# Runtime scratch — never commit (tunnel URLs / session state)
+current-tunnel.txt
+supervisor-state.json
+supervisor.log
+
+# Deliberate local-only: one-off probes + NEGATIVE-result scripts
+# (GREEN-only rule: not pushed until a working deployment exists)
+cap_test.py
+jevdlc_probe.py
+video/ref2va-vsa/
