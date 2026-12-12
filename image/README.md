@@ -17,6 +17,12 @@ python3 deploy_media.py generate --kind image --model flux3-klein \
     --prompt "A cinematic night street photograph in Mong Kok, Hong Kong, ..." \
     --out ./outputs
 
+# Ideogram 4.6: prompt must be a JSON structured caption (magic-prompt
+# LoRA is gated); Latin typography/layout strong, CJK text fails
+python3 deploy_media.py generate --kind image --model ideogram46 \
+    --prompt '{"high_level_description": "...", "compositional_deconstruction": {"background": "...", "elements": [...]}}' \
+    --out ./outputs
+
 python3 deploy_media.py status   --session media-flux2-klein
 python3 deploy_media.py undeploy --session media-flux2-klein
 ```
@@ -55,6 +61,25 @@ polls again, downloads the PNG, and stops the session. No manual steps.
   "edit this photograph" instruction scored 2/10 vs 9/10 forceful.
 - Pitfall: no prompt upsampler in this route — short prompts underperform;
   write full scene captions. Unrequested background text is gibberish.
+
+### ideogram46 — Ideogram 4.6 Dev 9.3B (non-commercial / <US$1M revenue)
+- Files: `ideogram46/setup.py`, `gen.py`
+- Stack: ComfyUI master (post-v0.47, `ideogram4` CLIPLoader type) +
+  molbal/ComfyUI-GGUF fork (`UnetLoaderGGUFDynamicVRAM`), `--lowvram`.
+  Transformer `molbal/Ideogram-4.6-gguf` Q4_K_M (6.41GiB, ungated) +
+  INT8 Qwen3-VL-8B encoder (8.71GiB, ungated `pxyllvr` mirror of the
+  gated upstream file) + flux2 VAE. BasicGuider (no CFG) +
+  Ideogram4Scheduler.
+- Proven: 1024x1024, 12 steps, **410s/image, peak VRAM 14,695 MiB,
+  RAM 11.25GB** on T4 (2026-12-12). Typography 10/10, JSON layout
+  10/10, edit 9/10, counting 8/10. See
+  `docs/ideogram46-deep-test.md`.
+- Pitfalls: prompt must be a hand-written JSON structured caption
+  (magic-prompt LoRA gated; plain prompts untested); **CJK text
+  renders as hex gibberish** — use flux3-klein for Chinese signage;
+  RAM peak is near the 12GB cgroup. Edit works via
+  ReferenceMultiLatent but is **not wired into deploy_media.py**:
+  hand-write gen_config with `edit_image` and run gen.py manually.
 
 ### hidream-i1 — HiDream-I1 17B (custom license)
 - Files: `hidream-i1/setup.py`, `gen.py`, `server.py`
