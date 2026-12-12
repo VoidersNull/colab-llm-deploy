@@ -24,7 +24,10 @@ vignettes below are unambiguous textbook cases, not a benchmark.
   Per-recipe extra flags ride the new `llama_args` catalog field
   (driver support added 2026-12-10 for this recipe).
 - Prompt: user message only, NO system prompt (R1-distill family),
-  model-card top-10 template. Sampling temp 0.6 / top_p 0.95.
+  model-card top-10 template in batteries #1-2; **superseded by the
+  top-5 + anti-loop recommended config from battery #3** (see end of
+  this doc and `recommended_request` in models.json). Sampling
+  temp 0.6 / top_p 0.95.
   Reasoning trace is inline `<think>...</think>` in `content`
   (llama-server does not split it into `reasoning_content` here) and
   counts against `max_tokens` — budget >= 6144; traces ran
@@ -225,7 +228,11 @@ Findings:
   prompt trimmed to <= ~2k tokens. Expect occasional name/casing
   artifacts from DRY; do not use temp 0.
 
-Traces: `~/workspace/radar-32b/battery3_results.jsonl` (8 gens),
-harness `battery3.py` there. Session left running on ppoppo2052
-(server restarted plain, no reasoning-budget, after the RB probe;
-tunnel unchanged).
+Harnesses: [llm/radar-32b/](../llm/radar-32b/) (`test_radar.py`
+battery #1, `deep_battery.py`/`deep_battery2.py` battery #2,
+`battery3.py` battery #3, `manual_serve.py` tunnel-preflight bypass).
+Result traces (JSONL) are not in the repo. The recommended request
+config above is machine-readable as `recommended_request` in the
+`radar-32b-q3` recipe in [models.json](../models.json) (informational;
+deploy.py's smoke test does not apply it). Redeploy:
+`python3 deploy.py deploy --model radar-32b-q3 --gpu T4 --session radar-32b`.
