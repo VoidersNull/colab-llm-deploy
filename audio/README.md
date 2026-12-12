@@ -34,6 +34,12 @@ python3 deploy_media.py generate --kind audio --model lfm3-audio \
     --text1 "Hello from Hong Kong." \
     --out ./outputs
 
+# LongCat-AudioDiT2 TTS (fast, MIT; spell numbers out - no normalization).
+# Voice cloning: add --audio-file ref.wav --caption "<ref transcript>".
+python3 deploy_media.py generate --kind audio --model longcat-audiodit2 \
+    --text1 "Hello from Hong Kong." \
+    --out ./outputs
+
 # Speech-to-text:
 python3 deploy_media.py generate --kind audio --model whisper \
     --audio-file ./speech.wav --out ./outputs
@@ -67,6 +73,21 @@ poll → detached gen → poll → download → stop session.
 - Pitfalls: speech-gen RTF ~0.9-1.1 = borderline realtime, no streaming
   headroom; currency/room-number normalization weak; Chinese TTS imperfect
   (voice chat English-primary); `<think>` leaks in text QA unless prefilled.
+
+### longcat-audiodit2 — LongCat-AudioDiT2-NAR-3.5B (MIT)
+- Diffusion TTS + zero-shot voice cloning (EN/ZH), official GitHub
+  package, **BF16 + half VAE**, no ComfyUI. deploy_media wires TTS
+  (`text1` [+ `text2`]) and cloning (`--audio-file` reference +
+  `--caption` its transcript). Checkpoint `dmdr` (2-step distilled)
+  default; `nft` 16-step via manual gen_config `checkpoint`.
+- Proven (2026-12-12, T4): **peak VRAM 8,214 MiB, warm RTF
+  0.07–0.19** (6–10× faster than lfm3-audio), clone transcripts
+  exact, ZH TTS 8/10, 24kHz mono WAV. See
+  `docs/longcat-audiodit2-deep-test.md`.
+- Pitfalls: **transformers==4.57.3 pin is load-bearing** (system
+  5.24.1 → NaN/noise; setup.py pins it); official FP32 load OOMs T4;
+  **no text normalization** — dates/currency/times garbled (3/10),
+  spell numbers out; 15.3GB download per checkpoint, 10.3GB load RSS.
 
 ### yue2 — YuE2-3B lyrics-to-song (CC BY-NC 4.0, test use only)
 - ComfyUI + `pytraveler/YuE2-ComfyUI` + tiktoken. Weights `m-a-p/YuE2-3B` +
