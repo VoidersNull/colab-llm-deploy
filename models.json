@@ -307,6 +307,23 @@
         "--parallel",
         "1"
       ],
+      "recommended_request": {
+        "note": "Informational per-request defaults for clients (battery #3, 2026-12-11, n=1/cell, directional). deploy.py's smoke test does NOT apply these. User message only, no system prompt; trim the case/history to <=~2k prompt tokens so >=6k of ctx 8192 remains for trace+list; never temp 0 (worsens reasoning loops). Anti-loop params verified parsed by llama.cpp b12669; expect occasional DRY name/casing artifacts.",
+        "system_prompt": null,
+        "prompt_template": "As a medical expert, enumerate the top 5 most likely diagnoses for the following patient in descending order of likelihood, with the most likely disease listed first. Ensure that each diagnosis is as specific as possible, avoiding vague terms like \"rare genetic disease\".\n\nHere is the case:\n{case}\n\nOnly output the diagnosis in numeric order, one per line. For example:\n1. Disease A;\n2. Disease B;\n...\nDo not output anything else!",
+        "max_prompt_tokens": 2000,
+        "sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "max_tokens": 6144,
+          "repeat_penalty": 1.1,
+          "repeat_last_n": 2048,
+          "dry_multiplier": 0.8,
+          "dry_base": 1.75,
+          "dry_allowed_length": 2,
+          "dry_penalty_last_n": 8192
+        }
+      },
       "notes": "RaDaR (Rare Disease Navigator) 32B reasoning LLM for rare-disease diagnosis (sczzz/RaDaR-32B, Apache-2.0, DeepSeek-R1-Distill-Qwen-32B init, SFT+DPO; Nature Medicine Dec 2026). Official BF16 ~65.5GB does NOT fit T4. COMMUNITY static GGUF (mradermacher; no imatrix/i1 repo exists, checked 2026-12-10): Q3_K_S 14,392,329,344 B (13.40 GiB) verified against HF file list; Q2_K 12,313,097,344 B (11.47 GiB) is the fallback. Serve llama.cpp b12669 --jinja -ngl 99 -fa on -c 8192 + q8_0 KV cache (driver llama_args support added 2026-12-10). Prompt: user message only, NO system prompt; model-card top-10 diagnosis template; temp 0.6/top_p 0.95, generous max_tokens (reasoning trace counts). CAVEAT: Q3_K_S is far below the BF16 model evaluated in the trial - expect degraded diagnostic accuracy. GREEN on T4 2026-12-10 (kyu110110): VRAM 14,855/15,360 MiB steady (505 MiB headroom, single slot only - do not raise ctx/parallel), decode 5.77-5.91 tok/s, prefill ~160-176 tok/s; synthetic classic vignettes with model-card top-10 prompt: Wilson/Fabry/AIP all correct at rank 1, traces 3.5k-5.4k tok, 603-928 s/case, finish=stop; think trace inline in content, budget max_tokens >=6144. Tunnel trycloudflare 403 from agent VM egress, server verified VM-side, tunnel unverified from residential. Doc docs/radar-32b-deep-test.md. Deep battery #2 2026-12-10/11: VEXAS/anti-NMDA-R/POEMS/Chinese-ECD/paediatric-HLH all rank-1; common-disease negative controls calibrate (CAP top-10 all pneumonia, pneumococcal #1) BUT dominant failure mode is reasoning-loop truncation (3/11: IDA, Wilson temp-0, long/noisy history \u2014 correct dx trace-#1, no final list emitted; temp 0 worsens looping, do not use; max_tokens 6144 sometimes insufficient). Incomplete-data probe committed to NHL #1 with zero hedging (overconfidence). Concurrent request queues full duration (single slot). Battery #3 loop-truncation fixes 2026-12-11 (8 gens, n=1/cell, temp 0.6 variance large): anti-loop sampling (repeat_penalty 1.1/repeat_last_n 2048/dry_multiplier 0.8/dry_base 1.75/dry_allowed_length 2/dry_penalty_last_n 8192, params verified parsed by b12669) rescued IDA top-10 (4,610 tok, list rank-1, loop 8-gram x43->x3); top-5 alone also rescued IDA but 5,146 tok with feature-list tail; max_tokens 7600 emitted at 5,101 tok (under old cap - variance, not a fix). Combo top-5+anti-loop: Wilson/VEXAS/trimmed-Fabry all list rank-1. Long/noisy history NOT fixed by top-5/anti-loop/--reasoning-budget 1500 (no observable RB effect); trim prompt to <=~2k tok client-side. DRY side effects: occasional name/casing artifacts (uterleiomyomata, polychONDritis). Recommended: top-5 prompt, temp 0.6, anti-loop combo, max_tokens 6144, trimmed history.",
       "proven_t4": true,
       "proven_date": "2026-12-10"
