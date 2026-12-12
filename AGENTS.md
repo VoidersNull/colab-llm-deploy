@@ -15,7 +15,9 @@ python3 deploy.py undeploy --session NAME        # kills procs + stops session
 # Image / video / audio -> local file
 python3 deploy_media.py generate --kind image --model flux2-klein --prompt "..." [--out DIR]
 python3 deploy_media.py generate --kind image --model flux3-klein --prompt "<full scene caption>" [--out DIR]
+python3 deploy_media.py generate --kind image --model ideogram46 --prompt '<JSON structured caption>' [--out DIR]
 python3 deploy_media.py generate --kind audio --model lfm3-audio --text1 "..." [--text2 "..."] [--style "<system prompt>"] [--out DIR]
+python3 deploy_media.py generate --kind audio --model longcat-audiodit2 --text1 "..." [--audio-file ref.wav --caption "<ref transcript>"] [--out DIR]
 python3 deploy_media.py generate --kind video --model ltx23 --prompt "..." [--out DIR]
 python3 deploy_media.py generate --kind audio --model chatterbox --text1 "..." --text2 "..." [--out DIR]
 python3 deploy_media.py generate --kind audio --model yue2 --lyrics "..." --style "..." [--out DIR]
@@ -34,8 +36,9 @@ python3 3d/hunyuan3d-2mv/deploy_hunyuan3d_mv.py --front front.png --back back.pn
 
 `deploy.py --model auto` detects GPU VRAM via nvidia-smi and picks the
 largest fitting recipe. `deploy_media.py --model` picks the pipeline:
-`flux2-klein | flux3-klein | hidream-i1 | ltx23 | ltx23-chain | minimax-h3 |
-wan22-5b | chatterbox | lfm3-audio | yue2 | minimax-music3 | whisper`; prompts, sizes, lyrics, and TTS text go
+`flux2-klein | flux3-klein | ideogram46 | hidream-i1 | ltx23 | ltx23-chain |
+minimax-h3 | wan22-5b | chatterbox | lfm3-audio | longcat-audiodit2 | yue2 |
+minimax-music3 | whisper`; prompts, sizes, lyrics, and TTS text go
 through `/content/gen_config.json` so gen scripts never guess.
 
 Modality guides: [image/README.md](image/README.md),
@@ -95,15 +98,20 @@ LLM details below.
 | inkling-2-mini-iq3 | thinkingmachines/Inkling-2-Mini (UD-IQ3_XXS, 11.66GB) | GREEN 2026-11-24 — **llama.cpp bumped b11552 → b12669** (inkling2_loop needs ≥b12600; b11552 fails `unknown model architecture: 'inkling2_loop'`). Deep test @ctx16384: tool 5/6, reasoning **12/12**, needle 2/2 @10.3k/13.1k, ZH 3/3, decode 23.6 tok/s, VRAM 14.0/15.4GB; vision describe-test correct via mmproj F16 (manual `--mmproj`, driver has no mmproj support). See [docs/inkling-2-mini-deep-test.md](docs/inkling-2-mini-deep-test.md). **Q3_K_XL (13.63GB) FAILED on T4**: CUDA OOM crash mid-test (~475 MiB headroom). **ctx 32768 OOMs at load** — 16384 is the T4 max for this file. Agentic test same day (kyu009009): **13/14 corrected** — multi-step tool loops 3/3, error recovery 2/2, code agent 2/3 (bug-fix task failed twice, systematic — see doc), planning 2/2, memory 1/1, tool discipline 2/2, belief update 1/1; harness `inkling-2-mini-agentic-test.py`. See [docs/inkling-2-mini-agentic-test.md](docs/inkling-2-mini-agentic-test.md). Extensive agentic test same day (cyc236es): **39/41 corrected** (36/41 as-run) — tool loops 7/7, error recovery 4/5, code 9/10 (state-the-fix variant fixes the probe bug; remaining fails are loop-termination, not fixing), planning 6/6, memory 3/3, discipline 4/4, belief 3/3, long-context 3/3; harness `inkling-2-mini-agentic-test-ext.py`. See [docs/inkling-2-mini-agentic-test-ext.md](docs/inkling-2-mini-agentic-test-ext.md). |
 | occ-4b-q8 | occ-ai/OCC-4B-GGUF OCC-4B-Q8_0.gguf + mmproj F16 | GREEN 2026-12-08 — Qwen3.5-4B tool-use fine-tune (Apache 2.0), official GGUF 4.61GB + mmproj 0.67GB, llama.cpp b12669 `--reasoning off -c 16384`, manual serve with `--mmproj` (driver has no mmproj support). Peak VRAM 6,095/15,360 MiB, decode ~39.7 tok/s, TTFT 0.141s; tools 4/6 (forced `tool_choice` IGNORED), reasoning 4/8 as-run @256 tok (6/8 likely — budget ≥512), needle 2/2 @9.5k/13.2k, ZH 3/3, vision 4/4. Hit the libcuda CPU-fallback trap live — see pitfall 16. See [docs/occ-4b-deep-test.md](docs/occ-4b-deep-test.md) |
 | radar-32b-q3 | mradermacher/RaDaR-32B-GGUF RaDaR-32B.Q3_K_S.gguf (13.40 GiB) | GREEN 2026-12-10 — RaDaR 32B rare-disease reasoning LLM (sczzz/RaDaR-32B, Apache-2.0, R1-Distill-Qwen-32B init; BF16 ~65.5GB does not fit T4, community static GGUF, no i1 repo). llama.cpp b12669 `-c 8192` + q8_0 KV cache via new recipe `llama_args` driver field (load-bearing at this size). VRAM 14,855/15,360 MiB (505 MiB headroom — single slot, do not raise ctx/parallel; Q2_K 11.47 GiB fallback), decode 5.8 tok/s. Synthetic vignettes, no system prompt: battery #1 Wilson/Fabry/AIP rank-1; battery #2 (2026-12-10/11) VEXAS/anti-NMDA-R/POEMS/Chinese Erdheim-Chester/paediatric HLH rank-1, common-disease negative controls calibrate (no rare-disease forcing), but dominant failure is reasoning-loop truncation (3/11 no final list; temp 0 worsens it, incomplete-data probe overconfident with zero hedging); battery #3 (2026-12-11, n=1/cell) anti-loop sampling + top-5 prompt is the working fix (IDA loop 8-gram x43→x3, combo Wilson/VEXAS/trimmed-Fabry rank-1; long history NOT fixed by any serving knob — trim prompt ≤~2k tok). **Recommended request config is machine-readable in the recipe's `recommended_request` field** (top-5 template, temp 0.6/top_p 0.95, repeat_penalty 1.1 + DRY combo, max_tokens 6144; informational — deploy.py smoke test does not apply it). Traces 3.5k–5.4k tok (~10–15 min/case — batch tool, not interactive). **Q3_K_S is far below the trial BF16 — degraded accuracy expected.** Tunnel 403/429 from agent VM egress, unverified from residential. Harnesses in [llm/radar-32b/](llm/radar-32b/). See [docs/radar-32b-deep-test.md](docs/radar-32b-deep-test.md) |
+| nanbeige43-3b-q8 | Nanbeige/Nanbeige4.3-3B-GGUF Nanbeige4.3-3B-Q8_0.gguf | GREEN 2026-12-12 — looped-transformer agent model (3B non-embedding/4.17B total, Apache 2.0), official GGUF 4.43GB, llama.cpp b12669 `-c 32768` + q8_0 KV via `llama_args` (load-bearing: looped KV 176 KiB/token f16). Peak VRAM 7,053/15,360 MiB, decode 29.2 tok/s; tools 5/6 (forced `tool_choice` IGNORED), reasoning 8/8, needle 2/2 @6.4k/18.9k, ZH 3/3, code 2/2. Empty `<think></think>` prefix in content when thinking off — strip before strict JSON parsing. See [docs/nanbeige43-3b-deep-test.md](docs/nanbeige43-3b-deep-test.md) |
+| zaya15-8b-q4 | prithivMLmods/ZAYA1.5-8B-Diffusion-GGUF Zyphra-ZAYA1.5-8B-Diffusion.Q4_K_M.gguf | GREEN 2026-12-12 (tool parsing PARTIAL) — Zyphra 8.8B MoE/1.3B active + diffusion draft heads (Apache 2.0), community GGUF 5.61GB, stock llama.cpp b12669 `-c 16384`, autoregressive only (diffusion speedup needs Zyphra vLLM images). Peak VRAM 6,225/15,360 MiB, decode ~73 tok/s, reasoning 7/8, needle @10.6k PASS, ZH 3/3. **WARNING: tools 1/4 parsed** — `<zyphra_tool_call>` variants leak as raw text through the jinja parser; do NOT use for agent tool loops. See [docs/zaya15-8b-diffusion-deep-test.md](docs/zaya15-8b-diffusion-deep-test.md) |
 | nemotron-3.5-bolt-e4b-q4 | nemotron-3.5-bolt:e4b-q4_K_M | VM-side GREEN 2026-10-25, tunnel RED — NVIDIA Bolt E4B (Gemma 4 E4B base, 8B/4B eff, 7.9GB Ollama build, ctx8192 variant, VRAM 7,861/15,360 MiB, "What is 2+2?" → "The answer is four."). **Requires Ollama ≥0.40.10** (driver bumped 0.35.1→0.40.11; 0.35.1 fails the pull with HTTP 412). Two fresh trycloudflare subdomains both returned Cloudflare 403 "Your request was blocked" from this VM's egress while the tunnel process was healthy — so this recipe is NOT marked `proven_t4` until a tunnel smoke test passes; if you see the same 403, test the URL from a non-datacenter network before blaming the model. |
 
-## Proven on T4 — media + vision batch (live-tested 2026-12-08)
+## Proven on T4 — media + vision batches (live-tested 2026-12-08, 2026-12-12)
 
 | Recipe | What it does | Result |
 |---|---|---|
 | flux3-klein | FLUX 3 Image Klein distilled t2i/edit, ComfyUI 0.41.1 + GGUF UD-Q4_K_XL + INT8 Qwen3-VL-4B encoder (ungated KoalaNation mirror) | GREEN: 1024×1024, 16 steps, cfg 1.0, 235–245 s/image, peak VRAM 11,809 MiB; typography 10/10, counting 10/10, Chinese neon 茶餐廳/凍檸茶 exact. Edit via ReferenceMultiLatent 550–565 s, peak 8,801 MiB — forceful target-scene prompt 9/10 vs polite edit instruction 2/10; edit NOT wired into deploy_media.py (manual gen_config `edit_image`). No prompt upsampler — full scene captions required. See [docs/flux3-klein-deep-test.md](docs/flux3-klein-deep-test.md) |
 | lfm3-audio | LFM3-Audio-2B FP16 transformers trust_remote_code: TTS/ASR/speech-to-speech/interleaved/tool-call | GREEN: load 57.5 s incl. download, peak VRAM 3,990 MiB, TTS RTF ~0.92, ASR RTF 0.185, S2S QA 10/10, tool call exact (native XML). deploy_media wires TTS only (--text1/--text2/--style); ASR/S2S/interleaved via manual gen_config `mode`. RTF ~0.9–1.1 = no streaming headroom; currency normalization weak; Chinese TTS imperfect. See [docs/lfm3-audio-2b-deep-test.md](docs/lfm3-audio-2b-deep-test.md) |
 | molmo3-4b | Ai2 Molmo3-4B spatial VLM batch worker (pointing/counting/segmentation/depth/chart QA), `vision/molmo3-4b/molmo_driver.py`, not served | GREEN **BF16 only**: 12/13 (pointing dist 2.8–45.9/1000, counting 7/7, masks exact, chart exact; metric depth −1.0 unmeasurable on synthetic scene), peak VRAM 10,379 MiB. **FP16 breaks grounding heads** (`c10::Half` overflow) though text QA works — never load FP16 on T4. Decode ~10 tok/s (no BF16 tensor cores). See [vision/molmo3-4b/README.md](vision/molmo3-4b/README.md), [docs/molmo3-4b-deep-test.md](docs/molmo3-4b-deep-test.md) |
+
+| ideogram46 | Ideogram 4.6 Dev t2i/edit, ComfyUI master + molbal GGUF fork, Q4_K_M transformer + INT8 Qwen3-VL-8B encoder (ungated mirrors) | GREEN 2026-12-12: 1024×1024, 12 steps, no CFG, 410 s/image, peak VRAM 14,695 MiB, RAM 11.25GB (near cgroup). Typography 10/10, JSON layout 10/10, edit 9/10, counting 8/10, **CJK text total failure 4/10** (FLUX 3 exact). Prompt must be hand-written JSON structured caption (magic-prompt LoRA gated); edit NOT wired into deploy_media.py (manual gen_config `edit_image`). Non-commercial licence (<US$1M revenue). See [docs/ideogram46-deep-test.md](docs/ideogram46-deep-test.md) |
+| longcat-audiodit2 | Meituan LongCat-AudioDiT2-NAR-3.5B dmdr diffusion TTS + voice cloning, BF16 + half VAE, transformers 4.57.3 | GREEN 2026-12-12: peak VRAM 8,214 MiB, warm RTF 0.07–0.19 (6–10× faster than LFM3), clone EN/ZH transcripts exact, ZH TTS 8/10, **EN normalization 3/10** (no text normalization — spell numbers out). MIT licence. **transformers pin <5 load-bearing** (5.24.1 → NaN/noise); FP32 load OOMs T4. deploy_media wires TTS + cloning (--audio-file + --caption). See [docs/longcat-audiodit2-deep-test.md](docs/longcat-audiodit2-deep-test.md) |
 
 ## OCR workers (batch, not served)
 
@@ -291,6 +299,21 @@ deepseek-coder-6.7b-q4, llama3.1-8b-q4.
     Same class of silent failure: ComfyUI 0.45 `SaveVideo` needs
     `format: "auto", codec: "auto"` — `video/h264-mp4` passes prompt
     validation then writes no file (cost one full 32-min H3 run).
+
+14. **LongCat-AudioDiT2 transformers pin (2026-12-12).** The official
+    package needs transformers <5 (4.57.3 proven); Colab's system
+    5.24.1 gives NaN in cross-attention (FP16) / constant-RMS noise
+    (BF16+autocast), and the official FP32 load OOMs a T4. Route:
+    BF16 + `vae.to_half()` + pinned transformers (setup.py does it).
+    Also: no text normalization at all — dates/currency/times read as
+    gibberish; pre-normalize input text.
+15. **Ideogram 4.6 needs ComfyUI master + molbal fork (2026-12-12).**
+    The `ideogram4` CLIPLoader type is post-v0.47 core and the GGUF
+    arch needs molbal/ComfyUI-GGUF's `UnetLoaderGGUFDynamicVRAM`;
+    city96 ComfyUI-GGUF / pinned old ComfyUI will not load it. Peak
+    RAM 11.25GB is near the 12GB cgroup — don't add parallel work.
+    CJK text elements render as hex gibberish; use FLUX 3 Klein for
+    Chinese signage.
 
 ## Supervisor (surviving longer than one session)
 
