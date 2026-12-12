@@ -16,6 +16,13 @@ generated video — then tear it down when you're done.
 > **Status: live-tested on free Colab T4s.**
 > LLMs (2026-10-04): Qwen2.5-7B/14B, Gemma 4 12B, Qwen3.5 9B, MiMo-V2.6 9B —
 > all deployed, served through tunnels, smoke-tested, torn down.
+> RaDaR-32B (2026-12-10/11): 32B rare-disease reasoning LLM at Q3_K_S
+> GGUF (13.40 GiB, ctx 8192, q8_0 KV) on a free T4 — GREEN, ~5.8 tok/s
+> (~10–15 min/case, batch tool); harder/Chinese/paediatric vignettes and
+> common-disease negative controls all rank-1, dominant failure is
+> reasoning-loop truncation, mitigated by top-5 prompt + anti-loop
+> sampling (see `recommended_request` in models.json and
+> [docs/radar-32b-deep-test.md](docs/radar-32b-deep-test.md)).
 > Images (2026-10-04/05): FLUX.2-klein-4B (~70s per 1024px image),
 > HiDream-I1 17B Q4 (tight but workable).
 > Video (2026-10-05): LTX-2.3 22B Q3 (576x320 49f in ~7 min; 5-clip chain =
@@ -120,6 +127,7 @@ It warms the HF cache for gated/rate-limited repos before serving.
 | `qwen2.5-7b-awq` | vLLM | 7B | AWQ | ~9 GB | T4-tight (A100 preferred) |
 | `phi4-14b-q4` | Ollama | 14B | GGUF Q4_K_M | ~12 GB | ≥24 GB (L4/A10G — not T4) |
 | `saluki-27b-iq2` | llama.cpp | 27B | GGUF IQ2-mix | ~9 GB | T4-ok (tool calling verified) |
+| `radar-32b-q3` | llama.cpp | 32B | GGUF Q3_K_S | ~14.9 GB | T4-tight (rare-disease dx; ctx 8192, q8_0 KV, single slot) |
 
 The driver refuses to load an unquantized 27B+ model on a <30GB GPU instead of
 OOMing silently, and caps vLLM `--max-model-len` at 4096 on the T4 tier
