@@ -7,9 +7,9 @@ generated video — then tear it down when you're done.
 | Modality | Entry point | What it does |
 |---|---|---|
 | LLM | `python3 deploy.py deploy --model auto` | Serves an Ollama/vLLM model behind a public Cloudflare-tunnel URL |
-| Image | `python3 deploy_media.py generate --kind image --model flux2-klein --prompt "..."` | Text-to-image PNG (FLUX.2-klein-4B, FLUX 3 Image Klein, HiDream-I1 17B) |
+| Image | `python3 deploy_media.py generate --kind image --model flux2-klein --prompt "..."` | Text-to-image PNG (FLUX.2-klein-4B, FLUX 3 Image Klein, Ideogram 4.6 Dev, HiDream-I1 17B) |
 | Video | `python3 deploy_media.py generate --kind video --model ltx23 --prompt "..."` | Text-to-video MP4 (LTX-2.3 22B); `--model ltx23-chain` for longer chained videos; `--model minimax-h3` for MiniMax H3 33B 4-step INT8 with native audio (640x960, ~5s, GREEN 2026-11-11); `--model wan22-5b` for Wan 2.2 TI2V-5B fp16, T2V+I2V, silent (832x480, ~3.4s, GREEN 2026-11-12) |
-| Audio | `python3 deploy_media.py generate --kind audio --model chatterbox --text1 "..."` | TTS + voice cloning (Chatterbox), TTS/ASR/S2S (LFM3-Audio-2B), lyrics-to-song (YuE2-3B, MiniMax Music 3) |
+| Audio | `python3 deploy_media.py generate --kind audio --model chatterbox --text1 "..."` | TTS + voice cloning (Chatterbox, LongCat-AudioDiT2), TTS/ASR/S2S (LFM3-Audio-2B), lyrics-to-song (YuE2-3B, MiniMax Music 3) |
 | Music | `python3 deploy_media.py generate --kind music --model yue2-3b --lyrics "..."` | Lyrics-to-song audio (YuE2-3B, MiniMax Music 3 INT8) |
 | 3D | `python3 3d/brush-lighthouse/deploy_brush.py` | Trains a lighthouse-island Gaussian splat with Brush 0.3.0 (30,000 steps, ~6 min train, mean val PSNR 18.59 dB); `3d/viewer/build_standalone.py` builds the phone-proof standalone viewer for any splat |
 
@@ -128,6 +128,9 @@ It warms the HF cache for gated/rate-limited repos before serving.
 | `phi4-14b-q4` | Ollama | 14B | GGUF Q4_K_M | ~12 GB | ≥24 GB (L4/A10G — not T4) |
 | `saluki-27b-iq2` | llama.cpp | 27B | GGUF IQ2-mix | ~9 GB | T4-ok (tool calling verified) |
 | `radar-32b-q3` | llama.cpp | 32B | GGUF Q3_K_S | ~14.9 GB | T4-tight (rare-disease dx; ctx 8192, q8_0 KV, single slot) |
+| `occ-4b-q8` | llama.cpp | 4.7B | GGUF Q8_0 | ~6.1 GB | T4-ok (tool-use agent; forced tool_choice ignored) |
+| `nanbeige43-3b-q8` | llama.cpp | 4.2B | GGUF Q8_0 | ~7.1 GB | T4-ok (looped agent; ctx 32768, q8_0 KV; tools 5/6, reasoning 8/8) |
+| `zaya15-8b-q4` | llama.cpp | 9.5B (1.3B active) | GGUF Q4_K_M | ~6.3 GB | T4-ok (~73 tok/s; **tool calls mostly unparsed — no agent loops**) |
 
 The driver refuses to load an unquantized 27B+ model on a <30GB GPU instead of
 OOMing silently, and caps vLLM `--max-model-len` at 4096 on the T4 tier
