@@ -7,20 +7,26 @@ workflow and download the finished audio file — no chat endpoint involved.
 ## One command
 
 ```bash
+# ACE Music v1 Flash (full song, caption+lyrics):
+python3 deploy_media.py generate --kind music --model ace-music-flash \
+    --caption "Cantonese Cantopop ballad, female vocal, A major, 72 BPM" \
+    --lyrics-file lyrics.txt --duration 240 --seed 42 \
+    --out ./outputs
+
 # YuE2-3B (lyrics-to-song, 40s):
-python3 deploy_media.py generate --kind music --model yue2-3b \
+python3 deploy_media.py generate --kind audio --model yue2 \
     --lyrics "[Verse] Golden light on the water, waves are rolling in..." \
     --style "cinematic folk, acoustic guitar, warm male vocal" \
     --out ./outputs
 
 # MiniMax Music 3 (INT8 repack, 30s):
-python3 deploy_media.py generate --kind music --model minimax-music3 \
+python3 deploy_media.py generate --kind audio --model minimax-music3 \
     --caption "Genre: cinematic folk. BPM: 90. Warm male vocal." \
     --lyrics "..." \
     --out ./outputs
 
-python3 deploy_media.py status   --session media-yue2-3b
-python3 deploy_media.py undeploy --session media-yue2-3b
+python3 deploy_media.py status   --session media-ace-music-flash
+python3 deploy_media.py undeploy --session media-ace-music-flash
 ```
 
 `deploy_media.py` (repo root) does everything: session → upload → detached
@@ -71,3 +77,26 @@ lighthouse song from the built-in defaults.
 read `/content/gen_config.json` (style/caption/lyrics/seed/max_seconds/
 duration/out_name). Drive them manually with hermes-colab-cli if you need
 custom workflows — `deploy_media.py` is the reference implementation.
+
+## Model: ace-music-flash — ACE Music v1 Flash (ACE community licence)
+
+**Licence: commercial use allowed, but revenue over US$500k requires
+notification / a separate licence. Code Apache 2.0.** Read the upstream
+licence before commercial use (same class of notice as MiniMax Music 3).
+
+- Files: `ace-music-flash/setup.py`, `gen.py` (not ComfyUI — upstream
+  source install: `uv sync --extra pytorch --extra vllm`, venv ~9GB).
+- Weights (~11GB selective): `ACE-Music/ACE-Music-V1-Flash` lm-int8 +
+  lm-int4 + dit + decoder into `/content/models`; generate with
+  `python -m acemusic.generate --backend pytorch --lm-backend vllm
+  --bits 8`.
+- **CRITICAL T4 patch**: upstream `acemusic/backend/pytorch/lm.py`
+  hardcodes vLLM `dtype="bfloat16"`, rejected on T4 cc7.5 — stock code
+  does not run on T4. setup.py patches it to float16 idempotently.
+- Proven (2026-12-13, T4): full 239s Cantonese song x2 seeds 9/10
+  (whisper-zh follows lyrics, tempo 71.8 vs 72 target), EN/Mandarin/
+  instrumental/style pair 8-9/10, peak VRAM 13,387 MiB. Not realtime:
+  RTF ~1.8 generation-only / ~2.8 wall (per-invocation load ~2.5-3 min,
+  first job +compile ~10 min). 48kHz stereo float WAV peaks exceed 1.0
+  — gen.py peak-normalizes to -0.3 dBFS. See
+  [../docs/ace-music-v1-flash-deep-test.md](../docs/ace-music-v1-flash-deep-test.md).
