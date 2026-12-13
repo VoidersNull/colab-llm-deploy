@@ -21,6 +21,7 @@ python3 deploy_media.py generate --kind audio --model longcat-audiodit2 --text1 
 python3 deploy_media.py generate --kind video --model ltx23 --prompt "..." [--out DIR]
 python3 deploy_media.py generate --kind audio --model chatterbox --text1 "..." --text2 "..." [--out DIR]
 python3 deploy_media.py generate --kind audio --model yue2 --lyrics "..." --style "..." [--out DIR]
+python3 deploy_media.py generate --kind music --model ace-music-flash --caption "..." --lyrics-file lyrics.txt [--duration 240] [--seed 42] [--out DIR]
 python3 deploy_media.py status   --session NAME
 python3 deploy_media.py undeploy --session NAME
 
@@ -38,7 +39,7 @@ python3 3d/hunyuan3d-2mv/deploy_hunyuan3d_mv.py --front front.png --back back.pn
 largest fitting recipe. `deploy_media.py --model` picks the pipeline:
 `flux2-klein | flux3-klein | ideogram46 | hidream-i1 | ltx23 | ltx23-chain |
 minimax-h3 | wan22-5b | chatterbox | lfm3-audio | longcat-audiodit2 | yue2 |
-minimax-music3 | whisper`; prompts, sizes, lyrics, and TTS text go
+minimax-music3 | ace-music-flash | whisper`; prompts, sizes, lyrics, and TTS text go
 through `/content/gen_config.json` so gen scripts never guess.
 
 Modality guides: [image/README.md](image/README.md),
@@ -111,6 +112,7 @@ LLM details below.
 | molmo3-4b | Ai2 Molmo3-4B spatial VLM batch worker (pointing/counting/segmentation/depth/chart QA), `vision/molmo3-4b/molmo_driver.py`, not served | GREEN **BF16 only**: 12/13 (pointing dist 2.8–45.9/1000, counting 7/7, masks exact, chart exact; metric depth −1.0 unmeasurable on synthetic scene), peak VRAM 10,379 MiB. **FP16 breaks grounding heads** (`c10::Half` overflow) though text QA works — never load FP16 on T4. Decode ~10 tok/s (no BF16 tensor cores). See [vision/molmo3-4b/README.md](vision/molmo3-4b/README.md), [docs/molmo3-4b-deep-test.md](docs/molmo3-4b-deep-test.md) |
 
 | ideogram46 | Ideogram 4.6 Dev t2i/edit, ComfyUI master + molbal GGUF fork, Q4_K_M transformer + INT8 Qwen3-VL-8B encoder (ungated mirrors) | GREEN 2026-12-12: 1024×1024, 12 steps, no CFG, 410 s/image, peak VRAM 14,695 MiB, RAM 11.25GB (near cgroup). Typography 10/10, JSON layout 10/10, edit 9/10, counting 8/10, **CJK text total failure 4/10** (FLUX 3 exact). Prompt must be hand-written JSON structured caption (magic-prompt LoRA gated); edit NOT wired into deploy_media.py (manual gen_config `edit_image`). Non-commercial licence (<US$1M revenue). See [docs/ideogram46-deep-test.md](docs/ideogram46-deep-test.md) |
+| ace-music-flash | ACE Music v1 Flash full-song caption+lyrics (source install uv pytorch+vllm, lm-int8 + DiT + decoder) | GREEN 2026-12-13: full 239s Cantonese song x2 seeds 9/10, EN/Mandarin/instrumental/style 8-9/10, peak VRAM 13,387 MiB, 48kHz stereo. **Stock code fails on T4** — lm.py hardcodes vLLM bfloat16 (cc7.5 rejects); setup.py patches to float16 idempotently. RTF ~1.8 gen-only / ~2.8 wall; float peaks >1.0, gen.py peak-normalizes. ACE community licence (>US$500k revenue separate licence). See [docs/ace-music-v1-flash-deep-test.md](docs/ace-music-v1-flash-deep-test.md) |
 | longcat-audiodit2 | Meituan LongCat-AudioDiT2-NAR-3.5B dmdr diffusion TTS + voice cloning, BF16 + half VAE, transformers 4.57.3 | GREEN 2026-12-12: peak VRAM 8,214 MiB, warm RTF 0.07–0.19 (6–10× faster than LFM3), clone EN/ZH transcripts exact, ZH TTS 8/10, **EN normalization 3/10** (no text normalization — spell numbers out). MIT licence. **transformers pin <5 load-bearing** (5.24.1 → NaN/noise); FP32 load OOMs T4. deploy_media wires TTS + cloning (--audio-file + --caption). See [docs/longcat-audiodit2-deep-test.md](docs/longcat-audiodit2-deep-test.md) |
 
 ## OCR workers (batch, not served)
@@ -314,6 +316,15 @@ deepseek-coder-6.7b-q4, llama3.1-8b-q4.
     RAM 11.25GB is near the 12GB cgroup — don't add parallel work.
     CJK text elements render as hex gibberish; use FLUX 3 Klein for
     Chinese signage.
+
+16. **ACE Music v1 Flash BF16 hardcode (2026-12-13).** Upstream
+    `acemusic/backend/pytorch/lm.py` hardcodes vLLM `dtype="bfloat16"`;
+    T4 is cc7.5 and vLLM raises "Bfloat16 only supported cc>=8.0" —
+    stock code never starts. Patch to float16 (setup.py does it
+    idempotently; re-check after any upstream update). Also: outputs
+    are float WAV with peaks >1.0 (max 1.484) — peak-normalize before
+    int16/mp3 conversion, and budget RTF ~1.8 gen-only / ~2.8 wall
+    (per-invocation load, first job +compile ~10 min).
 
 ## Supervisor (surviving longer than one session)
 
