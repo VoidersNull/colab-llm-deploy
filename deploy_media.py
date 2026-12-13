@@ -11,9 +11,11 @@ Usage:
       [--steps 4] [--out DIR] [--keep]
   deploy_media.py generate --kind video --model ltx23 --prompt "..."
       [--frames 49] [--fps 24] [--steps 8] [--out DIR] [--keep]
-  deploy_media.py generate --kind music --model yue2-3b
-      --lyrics "[Verse] ..." --style "..." [--max-seconds 40]
+  deploy_media.py generate --kind music --model ace-music-flash
+      --caption "Cantonese Cantopop ballad, 72 BPM, A major"
+      --lyrics-file lyrics.txt [--duration 240] [--seed 42]
       [--out DIR] [--keep]
+  (yue2/minimax-music3 songs: --kind audio --model yue2|minimax-music3)
   deploy_media.py status   --session NAME
   deploy_media.py undeploy --session NAME
 
@@ -46,6 +48,11 @@ Models:
   audio/whisper       Whisper large-v3-turbo speech-to-text
   music/yue2-3b       YuE2-3B lyrics-to-song, ~40s song in ~250s
   music/minimax-music3  MiniMax Music 3 INT8 (11.9GB), ~30s song in ~300s
+  music/ace-music-flash  ACE Music v1 Flash full-song (caption+lyrics,
+                      lm-int8 + DiT + decoder), 48kHz stereo, GREEN
+                      2026-12-13; T4 needs float16 dtype patch (setup
+                      applies it); RTF ~1.8 gen-only; ACE community
+                      licence (>US$500k revenue separate licence)
 
 gen_config.json is written to the VM so gen scripts never guess the prompt.
 For music, lyrics/style/caption go through the same config file (never
@@ -183,6 +190,15 @@ MEDIA_MODELS = {
         "output_key": "audio",
         "setup_timeout_min": 90, "gen_timeout_min": 90,
         "defaults": {"duration": 30}},
+    "ace-music-flash": {
+        "kind": "music", "dir": "music/ace-music-flash",
+        "setup_script": "setup.py", "gen_script": "gen.py",
+        "extra": [],
+        "setup_status": "/content/ace_setup_status.json",
+        "gen_status": "/content/ace_gen_status.json",
+        "output_key": "audio",
+        "setup_timeout_min": 45, "gen_timeout_min": 60,
+        "defaults": {"duration": 30}},
     "whisper": {
         "kind": "audio", "dir": "audio/whisper",
         "setup_script": "setup.py", "gen_script": "gen.py",
@@ -260,10 +276,12 @@ def cmd_generate(a):
         colab("upload", "-s", session, os.path.join(model_dir, extra),
               f"/content/{extra}")
     cfg = {}
-    if spec["kind"] == "audio":
+    if spec["kind"] in ("audio", "music"):
         # lyrics/style/text travel through gen_config.json — never exec --code
         # (multi-line text breaks shell quoting).
-        if a.lyrics:
+        if a.lyrics_file:
+            cfg["lyrics"] = open(a.lyrics_file).read()
+        elif a.lyrics:
             cfg["lyrics"] = a.lyrics
         if a.style:
             cfg["style"] = a.style
@@ -340,7 +358,7 @@ def cmd_generate(a):
                                  f"{json.dumps(status)[:500]}")
             print(f"  (no {key} in status, skipping)")
             continue
-        if spec["kind"] == "audio":
+        if spec["kind"] in ("audio", "music"):
             # gen status carries the real audio path with its extension
             local = os.path.join(out_dir, os.path.basename(remote))
         else:
@@ -383,7 +401,9 @@ def cmd_status(a):
                  "/content/lfm3_gen_status.json",
                  "/content/ideogram_setup_status.json",
                  "/content/longcat_setup_status.json",
-                 "/content/longcat_gen_status.json"):
+                 "/content/longcat_gen_status.json",
+                 "/content/ace_setup_status.json",
+                 "/content/ace_gen_status.json"):
         try:
             s = read_status(a.session, path)
             print(f"{path}: stage={s.get('stage')} ready={s.get('ready')}")
@@ -409,24 +429,27 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
 
     g = sub.add_parser("generate")
-    g.add_argument("--kind", choices=["image", "video", "audio"], required=True)
+    g.add_argument("--kind", choices=["image", "video", "audio", "music"], required=True)
     g.add_argument("--model", required=True,
                    help=("flux2-klein | flux3-klein | ideogram46 | "
                          "hidream-i1 | ltx23 | ltx23-chain | minimax-h3 | "
                          "wan22-5b | chatterbox | lfm3-audio | "
                          "longcat-audiodit2 | yue2 | minimax-music3 | "
+                         "ace-music-flash | "
                          "whisper"))
     g.add_argument("--prompt",
                    help="image/video prompt (required for those kinds)")
     g.add_argument("--negative")
-    g.add_argument("--lyrics", help="audio: song lyrics (multi-line OK)")
+    g.add_argument("--lyrics", help="audio/music: song lyrics (multi-line OK)")
+    g.add_argument("--lyrics-file",
+                   help="music: local lyrics text file (ace-music-flash)")
     g.add_argument("--style", help="audio: yue2 style description")
-    g.add_argument("--caption", help="audio: minimax-music3 caption")
+    g.add_argument("--caption", help="audio/music: caption (minimax-music3, ace-music-flash)")
     g.add_argument("--text1", help="audio: chatterbox paragraph 1")
     g.add_argument("--text2",
                    help="audio: chatterbox paragraph 2 (voice-cloned)")
     g.add_argument("--duration", type=int,
-                   help="audio: song length in seconds (minimax-music3)")
+                   help="audio/music: song length in seconds (minimax-music3, ace-music-flash)")
     g.add_argument("--max-seconds", type=int,
                    help="audio: song length in seconds (yue2)")
     g.add_argument("--audio-file",
