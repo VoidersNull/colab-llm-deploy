@@ -25,6 +25,10 @@ python3 deploy_media.py generate --kind music --model ace-music-flash --caption 
 python3 deploy_media.py status   --session NAME
 python3 deploy_media.py undeploy --session NAME
 
+# Decision -> predicate/choice/score probabilities (manual VM-side, no deploy wiring)
+# upload decision/aixdecision-4b/{setup,serve,gen}.py to the VM, exec_detach each:
+python3 /content/setup.py && python3 /content/serve.py && python3 /content/gen.py
+
 # 3D -> trained splat file (Brush Gaussian splatting, not a served model)
 python3 3d/brush-lighthouse/deploy_brush.py [--session brush-lighthouse] [--steps 30000] [--out DIR]
 
@@ -114,6 +118,12 @@ LLM details below.
 | ideogram46 | Ideogram 4.6 Dev t2i/edit, ComfyUI master + molbal GGUF fork, Q4_K_M transformer + INT8 Qwen3-VL-8B encoder (ungated mirrors) | GREEN 2026-12-12: 1024×1024, 12 steps, no CFG, 410 s/image, peak VRAM 14,695 MiB, RAM 11.25GB (near cgroup). Typography 10/10, JSON layout 10/10, edit 9/10, counting 8/10, **CJK text total failure 4/10** (FLUX 3 exact). Prompt must be hand-written JSON structured caption (magic-prompt LoRA gated); edit NOT wired into deploy_media.py (manual gen_config `edit_image`). Non-commercial licence (<US$1M revenue). See [docs/ideogram46-deep-test.md](docs/ideogram46-deep-test.md) |
 | ace-music-flash | ACE Music v1 Flash full-song caption+lyrics (source install uv pytorch+vllm, lm-int8 + DiT + decoder) | GREEN 2026-12-13: full 239s Cantonese song x2 seeds 9/10, EN/Mandarin/instrumental/style 8-9/10, peak VRAM 13,387 MiB, 48kHz stereo. **Stock code fails on T4** — lm.py hardcodes vLLM bfloat16 (cc7.5 rejects); setup.py patches to float16 idempotently. RTF ~1.8 gen-only / ~2.8 wall; float peaks >1.0, gen.py peak-normalizes. ACE community licence (>US$500k revenue separate licence). See [docs/ace-music-v1-flash-deep-test.md](docs/ace-music-v1-flash-deep-test.md) |
 | longcat-audiodit2 | Meituan LongCat-AudioDiT2-NAR-3.5B dmdr diffusion TTS + voice cloning, BF16 + half VAE, transformers 4.57.3 | GREEN 2026-12-12: peak VRAM 8,214 MiB, warm RTF 0.07–0.19 (6–10× faster than LFM3), clone EN/ZH transcripts exact, ZH TTS 8/10, **EN normalization 3/10** (no text normalization — spell numbers out). MIT licence. **transformers pin <5 load-bearing** (5.24.1 → NaN/noise); FP32 load OOMs T4. deploy_media wires TTS + cloning (--audio-file + --caption). See [docs/longcat-audiodit2-deep-test.md](docs/longcat-audiodit2-deep-test.md) |
+
+## Proven on T4 — decision (live-tested 2026-12-15)
+
+| Recipe | What it does | Result |
+|---|---|---|
+| aixdecision-4b | aiXcoder aiXdecision-261115 (4B, Apache-2.0) predicate/choice/score decisions with calibrated probabilities, repo PyTorch backend `POST /v1/decisions`, manual VM-side scripts in [decision/aixdecision-4b/](decision/aixdecision-4b/) (not wired into deploy.py — not an OpenAI-chat API) | GREEN 2026-12-15 free T4: predicate+choice 62/62, ECE ~2.4–4.6%, mean latency 0.248s, VRAM 9,081 MiB loaded / 13,551 long-ctx. **Score-type weak** (65% SWE / 37.5% general exact, 92.9% within-1, ~0.5 level conservative — recalibrate per task); **abstention poor** (no-evidence p=0.64–0.79 optimistic). T4 fixes load-bearing: FP16 patch, transformers==5.8.1 pin, flash-linear-attention uninstalled (fla kernel 96KB shared > T4 64KB; torch fallback, needle OK to 18.3k but ~4k/~32k geometries 503 OOM). See [docs/aixdecision-4b-deep-test.md](docs/aixdecision-4b-deep-test.md) |
 
 ## OCR workers (batch, not served)
 
@@ -239,7 +249,18 @@ deepseek-coder-6.7b-q4, llama3.1-8b-q4.
     too, and any serve script should hard-fail if VRAM < 1 GB after health.
     Related: port 8080 is occupied on the Colab VM — manual llama-server
     serves used 18080; `pkill -f llama-server` may not kill it, kill by PID.
-17. **Ollama is not on PATH in `colab.py console` shells.** The binary lives
+17. **aiXdecision-4B T4 stack (2026-12-15).** Stock route fails three
+    ways on T4: BF16 dtype (sm_75), transformers 5.24.1 (repo version
+    check rejects it — pin 5.8.1), and flash-linear-attention (fla
+    GatedDeltaNet chunk kernel needs 96KB shared memory > T4 64KB —
+    uninstall fla, torch fallback). `decision/aixdecision-4b/setup.py`
+    does all three idempotently. Fallback long context is
+    geometry-fragile: needle fine to 18.3k tokens, but ~4k/~32k
+    lengths OOM (HTTP 503) while 8k/16k succeed — do not promise a
+    clean context cap. Score-type levels run ~0.5 conservative and
+    no-evidence abstention is optimistic (p 0.64–0.79); threshold
+    gates accordingly.
+18. **Ollama is not on PATH in `colab.py console` shells.** The binary lives
     at `/content/ollama-dist/bin/ollama` (`which ollama` returns nothing) —
     use the full path or `export PATH=/content/ollama-dist/bin:$PATH` in
     hand-rolled console commands (driver itself always uses the full path).
