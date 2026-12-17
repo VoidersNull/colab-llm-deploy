@@ -1,0 +1,8 @@
+{
+  "name": "colab-llm-deploy",
+  "private": true,
+  "packageManager": "npm@11.19.1",
+  "scripts": {
+    "build": "node scripts/build-site.mjs"
+  }
+}
