@@ -27,6 +27,9 @@ current-tunnel.txt
 supervisor-state.json
 supervisor.log
 
+# Static site build output (scripts/build-site.mjs)
+/site/
+
 # Deliberate local-only: one-off probes + NEGATIVE-result scripts
 # (GREEN-only rule: not pushed until a working deployment exists)
 cap_test.py
